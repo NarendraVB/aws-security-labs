@@ -40,6 +40,7 @@ _SSH_FAILED = re.compile(r"Failed (?:password|publickey) for (invalid user )?(\S
 _SSH_INVALID = re.compile(r"Invalid user (\S+) from (\S+) port (\d+)")
 _SSH_ACCEPTED = re.compile(r"Accepted (password|publickey) for (\S+) from (\S+) port (\d+)")
 _USERADD = re.compile(r"new user: name=([^,]+)")
+_REPEATED = re.compile(r"^message repeated (\d+) times: \[(.*)\]\s*$")
 _SUDO = re.compile(r"^\s*(\S+) : .*?COMMAND=(.*)$")
 
 
@@ -55,8 +56,11 @@ def parse_auth(line: str, year: int | None = None) -> dict | None:
         ts = datetime.strptime(f"{year} {m.group(1)}", "%Y %b %d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
 
     host, program, pid, msg = m.group(2), m.group(3), m.group(4), m.group(5)
+    repeat = 1
+    if (r := _REPEATED.match(msg)):  # rsyslog: "message repeated 2 times: [ ... ]"
+        repeat, msg = int(r.group(1)), r.group(2).strip()
     ev = {"source": "auth", "ts": ts, "host": host, "program": program, "pid": pid,
-          "message": msg, "event": "other", "raw": line}
+          "message": msg, "event": "other", "repeat": repeat, "raw": line}
 
     if (f := _SSH_FAILED.search(msg)):
         ev.update(event="ssh_failed", invalid_user=bool(f.group(1)), user=f.group(2),
@@ -227,4 +231,9 @@ def parse_bytes(path: str, data: bytes, source: str | None = None) -> list[dict]
     fn = {"auth": parse_auth, "nginx": parse_nginx, "vpcflow": parse_vpcflow}.get(source)
     if not fn:
         return []
-    return [e for e in (fn(l) for l in lines) if e]
+    out = []
+    for e in (fn(l) for l in lines):
+        if e:
+            # a collapsed "message repeated N times" line stands for N real events
+            out.extend([e] + [dict(e) for _ in range(e.get("repeat", 1) - 1)])
+    return out

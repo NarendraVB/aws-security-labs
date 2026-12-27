@@ -137,6 +137,14 @@ class TestRules(unittest.TestCase):
         self.assertGreater(len(events), 0)
         self.assertEqual([], [a["rule_id"] for a in alerts])
 
+    def test_rsyslog_repeated_lines_are_counted(self):
+        # 4 real lines + one collapsed line standing for 4 more = 8 failures -> SSH-001
+        lines = [f"{iso(T0 + i)} h sshd[9]: Failed password for devops from {ATTACKER} port 1 ssh2" for i in range(4)]
+        lines.append(f"{iso(T0 + 30)} h sshd[9]: message repeated 4 times: [ Failed password for devops from {ATTACKER} port 1 ssh2]")
+        events, alerts = run({"host/auth/2026/12/27/rep.gz": "\n".join(lines)})
+        self.assertEqual(8, sum(1 for e in events if e["event"] == "ssh_failed"))
+        self.assertIn("SSH-001", {a["rule_id"] for a in alerts})
+
     def test_audit_hex_argv_decoded(self):
         from parsers import parse_audit_lines
         ev = parse_audit_lines([
