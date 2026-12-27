@@ -4,6 +4,8 @@ A deliberately vulnerable EC2 victim, a five-stage attack chain run from Kali, a
 Sigma-style detection engine mapped to MITRE ATT&CK. It catches everything from a port scan
 to stolen instance-role credentials being used from outside AWS.
 
+> 📓 Progress and evidence: [docs/attack-log.md](docs/attack-log.md)
+>
 > Phase 1 (this folder): the lab, log collection, and local detections.
 > Phase 2: the same engine in Lambda, triggered by S3, writing alerts to DynamoDB and SNS.
 > Phase 3: dashboard and automated response.
