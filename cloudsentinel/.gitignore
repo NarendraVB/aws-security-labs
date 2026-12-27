@@ -1,0 +1,9 @@
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/terraform.tfvars
+infra/logs/
+logs/
+alerts.json
+__pycache__/
+*.pyc

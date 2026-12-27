@@ -1,0 +1,13 @@
+id: SSH-001
+title: SSH password brute force
+severity: medium
+attack: [T1110.001]
+source: auth
+description: Many failed SSH logins from one IP within five minutes.
+match:
+  event: ssh_failed
+threshold:
+  group_by: src_ip
+  count: 8
+  window: 300
+response: Block the source IP at the security group; confirm password auth is meant to be on.

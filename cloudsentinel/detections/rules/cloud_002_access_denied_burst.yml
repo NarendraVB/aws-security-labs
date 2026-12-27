@@ -1,0 +1,13 @@
+id: CLOUD-002
+title: Burst of AccessDenied errors (cloud discovery)
+severity: medium
+attack: [T1580, T1526]
+source: cloudtrail
+description: One identity hit many permission errors in five minutes - typical of someone enumerating what stolen credentials can do.
+match:
+  errorCode: [AccessDenied, AccessDeniedException, Client.UnauthorizedOperation, UnauthorizedOperation]
+threshold:
+  group_by: userIdentity.arn
+  count: 10
+  window: 300
+response: Correlate with CLOUD-001 for the same identity; list the eventNames attempted to see what they were after.

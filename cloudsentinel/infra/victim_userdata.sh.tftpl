@@ -1,0 +1,118 @@
+#!/bin/bash
+# CloudSentinel victim bootstrap (Ubuntu 24.04). Rendered by Terraform templatefile().
+# Progress: sudo tail -f /var/log/cloudsentinel-setup.log
+set -euxo pipefail
+exec > /var/log/cloudsentinel-setup.log 2>&1
+export DEBIAN_FRONTEND=noninteractive
+
+# --- 1 GB swap so DVWA + MariaDB fit on a t3.micro -------------------------
+if [ ! -f /swapfile ]; then
+  fallocate -l 1G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+apt-get update -y
+apt-get install -y docker.io nginx auditd rsyslog curl unzip
+
+# --- Lab user -------------------------------------------------------------
+id devops || useradd -m -s /bin/bash devops
+echo 'devops:${weak_password}' | chpasswd
+
+%{ if lab_vulnerable ~}
+# VULNERABLE RUN: password SSH on, devops can sudo (the misconfigs you will exploit)
+usermod -aG sudo devops
+cat > /etc/ssh/sshd_config.d/10-cloudsentinel-lab.conf <<'EOF'
+PasswordAuthentication yes
+MaxAuthTries 10
+EOF
+%{ else ~}
+# HARDENED RUN: keys only, no sudo for devops
+gpasswd -d devops sudo || true
+cat > /etc/ssh/sshd_config.d/10-cloudsentinel-lab.conf <<'EOF'
+PasswordAuthentication no
+MaxAuthTries 3
+EOF
+%{ endif ~}
+systemctl restart ssh
+
+# --- DVWA behind nginx (nginx gives us a clean host-side access log) -------
+systemctl enable --now docker
+docker rm -f dvwa 2>/dev/null || true
+docker run -d --name dvwa --restart unless-stopped -p 127.0.0.1:8080:80 vulnerables/web-dvwa
+
+cat > /etc/nginx/sites-available/default <<'EOF'
+server {
+    listen 80 default_server;
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+EOF
+systemctl restart nginx
+
+# --- auditd: process execution + persistence locations ---------------------
+cat > /etc/audit/rules.d/cloudsentinel.rules <<'EOF'
+-w /etc/passwd -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/sudoers -p wa -k identity
+-w /etc/sudoers.d/ -p wa -k identity
+-w /etc/crontab -p wa -k persistence
+-w /etc/cron.d/ -p wa -k persistence
+-w /var/spool/cron/ -p wa -k persistence
+-w /root/.ssh/ -p wa -k persistence
+-a always,exit -F arch=b64 -S execve -F euid=33 -k web_exec
+-a always,exit -F arch=b64 -S execve -F auid>=1000 -F auid!=4294967295 -k user_exec
+EOF
+augenrules --load
+
+# --- Fluent Bit: ship raw host logs to S3 ----------------------------------
+curl -fsSL https://raw.githubusercontent.com/fluent/fluent-bit/master/install.sh | sh
+mkdir -p /var/lib/fluent-bit/s3
+
+cat > /etc/fluent-bit/fluent-bit.conf <<'EOF'
+[SERVICE]
+    Flush        5
+    Log_Level    info
+
+[INPUT]
+    Name   tail
+    Path   /var/log/auth.log
+    Tag    auth
+    DB     /var/lib/fluent-bit/auth.db
+
+[INPUT]
+    Name   tail
+    Path   /var/log/audit/audit.log
+    Tag    audit
+    DB     /var/lib/fluent-bit/audit.db
+
+[INPUT]
+    Name   tail
+    Path   /var/log/nginx/access.log
+    Tag    nginx
+    DB     /var/lib/fluent-bit/nginx.db
+
+[OUTPUT]
+    Name             s3
+    Match            *
+    bucket           ${logs_bucket}
+    region           ${region}
+    log_key          log
+    total_file_size  1M
+    upload_timeout   1m
+    use_put_object   On
+    compression      gzip
+    store_dir        /var/lib/fluent-bit/s3
+    s3_key_format    /host/$TAG/%Y/%m/%d/%H%M%S-$UUID.gz
+EOF
+
+systemctl enable fluent-bit
+systemctl restart fluent-bit
+
+echo "CLOUDSENTINEL SETUP COMPLETE"

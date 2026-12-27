@@ -1,0 +1,13 @@
+id: WEB-001
+title: SQL injection attempt in URL
+severity: medium
+attack: [T1190]
+source: nginx
+description: Common SQLi patterns in the decoded request URI. POST bodies are not logged, so command injection is caught by HOST-001 instead.
+match:
+  uri_decoded|re: "(?i)(union\\s+(all\\s+)?select|'\\s*or\\s*'?\\d+'?\\s*=\\s*'?\\d+|\\bor\\s+1\\s*=\\s*1|sleep\\s*\\(|information_schema|benchmark\\s*\\(|--\\s|#\\s*$)"
+threshold:
+  group_by: src_ip
+  count: 1
+  window: 600
+response: Check status codes and response sizes for that IP - large 200 responses suggest data came back.

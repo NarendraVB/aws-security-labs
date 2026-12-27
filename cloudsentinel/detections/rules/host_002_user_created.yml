@@ -1,0 +1,9 @@
+id: HOST-002
+title: New local account created
+severity: medium
+attack: [T1136.001]
+source: auth
+description: useradd created an account. On a lab box nobody should be adding users.
+match:
+  event: user_created
+response: Confirm with the admin; if unexpected, disable the account and look at who ran sudo just before.

@@ -1,0 +1,13 @@
+id: SSH-002
+title: Successful SSH login after brute force
+severity: high
+attack: [T1110.001, T1078]
+source: auth
+description: The same IP that triggered SSH-001 then logged in successfully - likely a cracked password.
+match:
+  event: ssh_accepted
+sequence:
+  after: SSH-001
+  same: src_ip
+  within: 3600
+response: Treat the account as compromised - lock it, kill its sessions, rotate the password, review its commands (auditd user_exec).

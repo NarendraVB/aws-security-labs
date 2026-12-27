@@ -1,0 +1,15 @@
+id: HOST-003
+title: Crontab modified
+severity: medium
+attack: [T1053.003]
+source: audit
+description: A file under the cron locations was written - a common persistence method.
+match:
+  key: persistence
+exclude:
+  auid: "4294967295"   # unset login uid = boot-time package installs, not a person
+threshold:
+  group_by: auid
+  count: 1
+  window: 600
+response: Diff the crontab, look for scripts in /tmp or hidden dot-files it points to.

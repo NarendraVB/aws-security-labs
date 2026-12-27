@@ -1,0 +1,14 @@
+id: NET-001
+title: Port scan against lab VPC
+severity: low
+attack: [T1046]
+source: vpcflow
+description: One source address touched many distinct destination ports in a short window.
+match:
+  dstaddr|startswith: "10.20."
+threshold:
+  group_by: srcaddr
+  distinct: dstport
+  count: 15
+  window: 120
+response: Note the scanner IP; check whether the same IP shows up in SSH or web alerts next.

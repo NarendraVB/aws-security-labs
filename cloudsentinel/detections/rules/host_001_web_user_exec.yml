@@ -1,0 +1,17 @@
+id: HOST-001
+title: Web server user ran an unexpected program
+severity: high
+attack: [T1059.004, T1505.003]
+source: audit
+description: >
+  The web server account (uid 33, www-data) executed something other than the shell and ping
+  that DVWA's ping page normally uses - a sign of command injection or a web shell.
+match:
+  key: web_exec
+exclude:
+  exe|re: "/(ping|sh|dash|bash)$"
+threshold:
+  group_by: exe
+  count: 1
+  window: 600
+response: Pull the full argv chain, isolate the instance (quarantine security group), check for files written by www-data.

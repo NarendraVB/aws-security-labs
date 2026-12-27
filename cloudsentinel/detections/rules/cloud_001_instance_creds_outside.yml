@@ -1,0 +1,20 @@
+id: CLOUD-001
+title: EC2 instance role credentials used from outside the instance
+severity: critical
+attack: [T1552.005, T1078.004]
+source: cloudtrail
+description: >
+  API calls signed with the victim instance's role came from an IP that is not the instance.
+  Someone took the credentials from the metadata service and is using them elsewhere.
+match:
+  userIdentity.arn|contains: ":assumed-role/cloudsentinel-victim-role/"
+  sourceIPAddress|not_in: ${VICTIM_IPS}
+exclude:
+  sourceIPAddress|endswith: ".amazonaws.com"
+threshold:
+  group_by: sourceIPAddress
+  count: 1
+  window: 3600
+response: >
+  Revoke active sessions for the role (IAM > role > Revoke active sessions), enforce IMDSv2 with
+  hop limit 1, cut the role down to least privilege, then review what the attacker IP touched.
